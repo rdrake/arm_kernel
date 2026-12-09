@@ -42,6 +42,11 @@ Removed:
 - bitstring (no longer used); Docker, JupyterHub and shell scripts; the
   build hook that imported the package (and so keystone) at build time.
 
+Tooling:
+- Python 3.11 or later. src layout, built with uv_build; uv.lock.
+- ruff with every rule set (a few documented exceptions), ty for types, and
+  Dependabot for the actions and the lockfile.
+
 Added:
 - Tests of the kernel through Jupyter and of every example notebook, ruff, and
   CI on x86-64 and aarch64 Linux.

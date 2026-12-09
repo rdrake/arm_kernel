@@ -80,14 +80,18 @@ The [examples](examples) are notebooks to start from.
 
 ## Develop
 
+With [uv](https://docs.astral.sh/uv/) on x86-64 Linux:
+
 ```console
-pip install --group dev -e .
-pytest
-ruff check . && ruff format --check .
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run ty check
 ```
 
-The tests include running the kernel through Jupyter and running every example
-notebook. CI runs them on x86-64 and aarch64 Linux.
+On aarch64 Linux, build and retag keystone first, as the CI workflow does.
+The tests include running the kernel through Jupyter and running every
+example notebook. CI runs them on Python 3.11 and 3.14 (x86-64) and 3.13
+(aarch64), and checks the wheel ships the kernelspec.
 
 ## License
 

@@ -2,8 +2,6 @@ from arm_kernel.emulator import Emulator
 from arm_kernel.memory import ItemType, MemoryItem, MemoryType
 from arm_kernel.preprocessor import Preprocessor
 
-TEST_CODE_MOV = b"mov R0, #1"
-TEST_CODE_ADD = b"add R0, #1"
 TEST_CODE_LABEL = """
 ldr r0, =test
 ldr r1, [r0]
@@ -30,7 +28,7 @@ def test_emulator_label_load_ro():
     regs = emu.select_registers(["0-1"])
     r0 = regs[0]
     r1 = regs[1]
-    want_address = emu.mem._mem_regions[MemoryType.RO].start
+    want_address = emu.mem.region(MemoryType.RO).start
     assert r0.val == want_address
     assert r1.val == 1
 
@@ -44,7 +42,7 @@ def test_emulator_label_load_rw():
     regs = emu.select_registers(["0-1"])
     r0 = regs[0]
     r1 = regs[1]
-    want_address = emu.mem._mem_regions[MemoryType.RW].start
+    want_address = emu.mem.region(MemoryType.RW).start
     assert r0.val == want_address
     assert r1.val == 1
 

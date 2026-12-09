@@ -22,10 +22,8 @@ def test_add_string():
     item = MemoryItem("test", ItemType.STRING, MemoryType.RO, content="test")
     assert item.byte_size == len("test") + 1
 
-    # Add to memory
-    mem.add_item(item)
-    res = mem.find_item("test")
-    assert res[1] == item.byte_size
+    address, _ = mem.add_item(item)
+    assert mem.find_item("test") == (address, item.byte_size)
 
 
 ## MEMORY REGION
@@ -34,60 +32,60 @@ def test_add_string():
 def test_memory_region_constructor():
     emu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
 
-    START = 0x4000
-    END = 0x5000
-    region = MemoryRegion(emu, START, END)
-    assert region.start == START
-    assert region.end == END
+    start = 0x4000
+    end = 0x5000
+    region = MemoryRegion(emu, start, end)
+    assert region.start == start
+    assert region.end == end
 
 
 def test_memory_region_add_page():
     region = create_test_region()
 
-    PAGE_TYPE = MemoryType.CODE
-    PAGE_SIZE = 1 << 10
+    page_type = MemoryType.CODE
+    page_size = 1 << 10
 
     # Add 2 pages
     want_start = DEFAULT_REGION_START
     for _ in range(2):
-        page = region.add_page(PAGE_SIZE, PAGE_TYPE)
-        assert page.capacity == PAGE_SIZE
+        page = region.add_page(page_size, page_type)
+        assert page.capacity == page_size
         assert page.start == want_start
-        assert page.type == PAGE_TYPE
-        want_start = next_aligned(want_start + PAGE_SIZE)
+        assert page.type == page_type
+        want_start = next_aligned(want_start + page_size)
 
 
 def test_memory_region_find_free_page():
     # Setup
     region = create_test_region()
-    PAGE_TYPE = MemoryType.RW
-    PAGE_SIZE = 4 * KB_SIZE
+    page_type = MemoryType.RW
+    page_size = 4 * KB_SIZE
 
     # Create an initial page
-    page_1 = region.add_page(PAGE_SIZE, PAGE_TYPE)
+    page_1 = region.add_page(page_size, page_type)
 
     # Look for free page
-    got_page = region.find_free_page(PAGE_TYPE, PAGE_SIZE, False)
+    got_page = region.find_free_page(page_type, page_size, create=False)
     assert got_page is page_1
 
     # Create a new page
-    got_page = region.find_free_page(PAGE_TYPE, PAGE_SIZE + 1, True)
+    got_page = region.find_free_page(page_type, page_size + 1, create=True)
     assert got_page is not page_1
-    assert got_page.capacity == PAGE_SIZE * 2  # next multiple of KB_SIZE
+    assert got_page.capacity == page_size * 2  # next multiple of KB_SIZE
     page_2 = got_page
 
     # Look for free page with multiple pages
-    got_page = region.find_free_page(PAGE_TYPE, PAGE_SIZE, False)
+    got_page = region.find_free_page(page_type, page_size, create=False)
     assert got_page is page_1
-    got_page = region.find_free_page(PAGE_TYPE, PAGE_SIZE + 1, False)
+    got_page = region.find_free_page(page_type, page_size + 1, create=False)
     assert got_page is page_2
 
     # Modify page 1
-    item = MemoryItem("test", ItemType.BYTE, PAGE_TYPE, 4, [1, 2, 3, 4])
+    item = MemoryItem("test", ItemType.BYTE, page_type, 4, [1, 2, 3, 4])
     region.add_item(item)
     item_start = region._items["test"][0]
     assert item_start is page_1.start
-    got_page = region.find_free_page(PAGE_TYPE, PAGE_SIZE, False)
+    got_page = region.find_free_page(page_type, page_size, create=False)
     assert got_page is page_2
 
 
@@ -101,9 +99,8 @@ def test_memory_region_add_item():
 def test_memory_region_find_item():
     region = create_test_region()
     item = MemoryItem("test", ItemType.BYTE, MemoryType.RO, 4, [1, 2, 3, 4])
-    item_addrs = region.add_item(item)[0]
-    got_addrs = region.find_item(item.label)[0]
-    assert got_addrs == item_addrs
+    added = region.add_item(item)
+    assert region.find_item(item.label) == added
 
 
 def create_test_region(

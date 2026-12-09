@@ -31,8 +31,7 @@ class BlockType(Enum):
 
 
 class Preprocessor:
-    """Parses a cell: code with '>>> show' lines, a __config__ block (YAML) or a
-    __subroutine:<label>__ block."""
+    """Parse a cell: code with ">>> show" lines, __config__ (YAML) or __subroutine:<label>__."""
 
     @staticmethod
     def parse(text: str) -> tuple[BlockType, dict]:
@@ -63,7 +62,7 @@ class Preprocessor:
     def parse_config(config: str) -> dict:
         parsed_yaml = yaml.safe_load(config.replace("\t", "  ")) or {}
         if not isinstance(parsed_yaml, dict):
-            raise ValueError("__config__ must be followed by a YAML mapping.")
+            raise TypeError("__config__ must be followed by a YAML mapping.")
         parsed = {}
         if parsed_yaml.get("memory") is not None:
             parsed["memory"] = Preprocessor.parse_memory_config(parsed_yaml["memory"])
@@ -80,7 +79,7 @@ class Preprocessor:
 
     @staticmethod
     def item_from_config(label: str, data: dict) -> MemoryItem:
-        """Creates a MemoryItem from a config dict."""
+        """Create a MemoryItem from a config dict."""
         item_type = Preprocessor.get_item_type(data["type"])
         memory_type = Preprocessor.get_memory_type(data["access"])
 
@@ -104,8 +103,10 @@ class Preprocessor:
 
     @staticmethod
     def hexify_immediate_values(line: str) -> str:
-        """Writes decimal immediates of two digits or more in hex: keystone reads
-        them as hex otherwise (#10 is 16, #-10 is -16)."""
+        """Write decimal immediates of two digits or more in hex.
+
+        keystone reads them as hex otherwise: #10 is 16, #-10 is -16.
+        """
         return decimal_imm_re.sub(lambda m: m["prefix"] + hex(int(m["value"])), line)
 
     @staticmethod
@@ -123,6 +124,9 @@ class Preprocessor:
     @staticmethod
     def process_subroutine(content: str) -> tuple[str, str]:
         heading, _, code = content.partition("\n")
-        label = subroutine_re.match(heading)["label"]
+        match = subroutine_re.match(heading.strip())
+        if match is None:
+            raise ValueError(f"Not a subroutine heading: {heading!r}.")
+        label = match["label"]
         _, cleaned_code = Preprocessor.process_code(code)
         return label, cleaned_code
