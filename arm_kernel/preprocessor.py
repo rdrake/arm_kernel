@@ -1,0 +1,128 @@
+import re
+from enum import Enum
+
+import yaml
+
+from arm_kernel.memory import ItemType, MemoryItem, MemoryType
+
+show_re = re.compile(
+    r"^>>>\s+show\s+(?P<view>[a-zA-Z]+)(\[(?P<context>[a-zA-Z0-9,\-:]*)\])?"
+    r"(\s+as\s+(?P<format>[a-z]+))?"
+)
+decimal_imm_re = re.compile(r"(?P<prefix>[#=]-?)(?P<value>\d\d+)(?![a-zA-Z\d])")
+subroutine_re = re.compile(r"__subroutine:(?P<label>\S+)__")
+
+ITEM_TYPES = {
+    "space": ItemType.SPACE,
+    "word": ItemType.WORD,
+    "hword": ItemType.HWORD,
+    "byte": ItemType.BYTE,
+    "int": ItemType.INT,
+    "ascii": ItemType.STRING,
+    "string": ItemType.STRING,
+}
+ACCESS_TYPES = {"ro": MemoryType.RO, "rw": MemoryType.RW}
+
+
+class BlockType(Enum):
+    TEXT = 1
+    CONFIG = 2
+    SUBROUTINE = 3
+
+
+class Preprocessor:
+    """Parses a cell: code with '>>> show' lines, a __config__ block (YAML) or a
+    __subroutine:<label>__ block."""
+
+    @staticmethod
+    def parse(text: str) -> tuple[BlockType, dict]:
+        text = text.lstrip()
+        first_line, _, rest = text.partition("\n")
+        block_type = Preprocessor.parse_type(first_line)
+
+        match block_type:
+            case BlockType.CONFIG:
+                return block_type, Preprocessor.parse_config(rest)
+            case BlockType.SUBROUTINE:
+                label, code = Preprocessor.process_subroutine(text)
+                return block_type, {"label": label, "code": code}
+            case _:
+                views, code = Preprocessor.process_code(text)
+                return block_type, {"code": code, "views": views}
+
+    @staticmethod
+    def parse_type(line: str) -> BlockType:
+        line = line.strip()
+        if subroutine_re.match(line) is not None:
+            return BlockType.SUBROUTINE
+        if line == "__config__":
+            return BlockType.CONFIG
+        return BlockType.TEXT
+
+    @staticmethod
+    def parse_config(config: str) -> dict:
+        parsed_yaml = yaml.safe_load(config.replace("\t", "  ")) or {}
+        if not isinstance(parsed_yaml, dict):
+            raise ValueError("__config__ must be followed by a YAML mapping.")
+        parsed = {}
+        if parsed_yaml.get("memory") is not None:
+            parsed["memory"] = Preprocessor.parse_memory_config(parsed_yaml["memory"])
+        return parsed
+
+    @staticmethod
+    def parse_memory_config(config: dict) -> dict:
+        items = config.get("items")
+        if items is None:
+            return {}
+        return {
+            "items": [Preprocessor.item_from_config(label, data) for label, data in items.items()]
+        }
+
+    @staticmethod
+    def item_from_config(label: str, data: dict) -> MemoryItem:
+        """Creates a MemoryItem from a config dict."""
+        item_type = Preprocessor.get_item_type(data["type"])
+        memory_type = Preprocessor.get_memory_type(data["access"])
+
+        if item_type is ItemType.SPACE:
+            return MemoryItem(label, item_type, memory_type, data["size"])
+        return MemoryItem(label, item_type, memory_type, data.get("size", 1), data["content"])
+
+    @staticmethod
+    def get_item_type(val: str) -> ItemType:
+        try:
+            return ITEM_TYPES[val.lower()]
+        except KeyError:
+            raise ValueError(f"Invalid item type {val}.") from None
+
+    @staticmethod
+    def get_memory_type(val: str) -> MemoryType:
+        try:
+            return ACCESS_TYPES[val.lower()]
+        except KeyError:
+            raise ValueError(f"Invalid memory access type {val}.") from None
+
+    @staticmethod
+    def hexify_immediate_values(line: str) -> str:
+        """Writes decimal immediates of two digits or more in hex: keystone reads
+        them as hex otherwise (#10 is 16, #-10 is -16)."""
+        return decimal_imm_re.sub(lambda m: m["prefix"] + hex(int(m["value"])), line)
+
+    @staticmethod
+    def process_code(code: str) -> tuple[list[dict], str]:
+        cleaned_code = []
+        views = []
+        for line in code.splitlines():
+            match = show_re.search(line)
+            if match is not None:
+                views.append(match.groupdict())
+            else:
+                cleaned_code.append(Preprocessor.hexify_immediate_values(line))
+        return views, "\n".join(cleaned_code)
+
+    @staticmethod
+    def process_subroutine(content: str) -> tuple[str, str]:
+        heading, _, code = content.partition("\n")
+        label = subroutine_re.match(heading)["label"]
+        _, cleaned_code = Preprocessor.process_code(code)
+        return label, cleaned_code

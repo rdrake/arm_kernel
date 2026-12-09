@@ -21,3 +21,4 @@ htmlcov
 .idea
 data_kernelspec
 upload_twine_passw
+.venv/
