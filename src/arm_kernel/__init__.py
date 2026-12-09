@@ -1,7 +1,8 @@
 """A Jupyter kernel for ARM assembly."""
 
-__version__ = "2.0.0"
+from importlib.metadata import version
 
 from .arm_kernel import ArmKernel
 
+__version__ = version("arm-jupyter-kernel")
 __all__ = ["ArmKernel"]

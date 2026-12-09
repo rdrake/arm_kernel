@@ -1,9 +1,8 @@
 from html import escape
-from typing import ClassVar
+from importlib.metadata import version
 
 from ipykernel.kernelbase import Kernel
 
-from arm_kernel import __version__
 from arm_kernel.emulator import Emulator
 from arm_kernel.preprocessor import BlockType, Preprocessor
 from arm_kernel.view import View
@@ -11,24 +10,32 @@ from arm_kernel.view import View
 
 class ArmKernel(Kernel):
     implementation = "arm_kernel"
-    implementation_version = __version__
+    implementation_version = version("arm-jupyter-kernel")
     language = "ARM Assembly"
     language_version = "ARMv7"
-    language_info: ClassVar[dict] = {
-        "name": "armasm",
-        "mimetype": "text/x-armasm",
-        "file_extension": ".s",
-    }
     banner = "ARM Assembly - code an ARM CPU"
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)
+        self.language_info = {
+            "name": "armasm",
+            "mimetype": "text/x-armasm",
+            "file_extension": ".s",
+        }
         self.emulator = Emulator()
         self.view = View()
 
-    def do_execute(
-        self, code, silent, store_history=True, user_expressions=None, allow_stdin=False
-    ):
+    async def do_execute(  # noqa: PLR0913 - ipykernel's signature
+        self,
+        code: str,
+        silent: bool,  # noqa: FBT001
+        store_history: bool = True,  # noqa: ARG002, FBT001, FBT002
+        user_expressions: dict | None = None,  # noqa: ARG002
+        allow_stdin: bool = False,  # noqa: ARG002, FBT001, FBT002
+        *,
+        cell_meta: dict | None = None,  # noqa: ARG002
+        cell_id: str | None = None,  # noqa: ARG002
+    ) -> dict:
         try:
             for html in self._run(code):
                 if not silent:
@@ -37,7 +44,7 @@ class ArmKernel(Kernel):
                         "display_data",
                         {"metadata": {}, "data": {"text/html": html}},
                     )
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - any error fails the cell
             error = {
                 "ename": type(err).__name__,
                 "evalue": str(err),

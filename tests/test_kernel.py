@@ -15,9 +15,7 @@ def kc():
 def run(kc, code, **kwargs):
     """Execute code; return the reply's content and the cell's outputs."""
     outputs = []
-    reply = kc.execute_interactive(
-        code, timeout=30, output_hook=lambda msg: outputs.append(msg), **kwargs
-    )
+    reply = kc.execute_interactive(code, timeout=30, output_hook=outputs.append, **kwargs)
     outputs = [m for m in outputs if m["msg_type"] not in ("status", "execute_input")]
     return reply["content"], outputs
 
@@ -37,14 +35,16 @@ def test_kernel_info(kc):
 def test_execute_shows_registers(kc):
     reply, outputs = run(kc, "mov r0, #42\nmov r1, #7\n>>> show registers[0-1]")
     assert reply["status"] == "ok"
-    assert "r0:" in html(outputs) and "42" in html(outputs)
+    assert "r0:" in html(outputs)
+    assert "42" in html(outputs)
     assert "r1:" in html(outputs)
 
 
 def test_every_show_line_is_displayed(kc):
     reply, outputs = run(kc, "mov r0, #1\n>>> show registers[0]\n>>> show flags")
     assert reply["status"] == "ok"
-    assert "Registers" in html(outputs) and "NZCV" in html(outputs)
+    assert "Registers" in html(outputs)
+    assert "NZCV" in html(outputs)
 
 
 def test_state_persists_between_cells(kc):
@@ -79,14 +79,16 @@ def test_silent_still_executes(kc):
 
 def test_no_stray_output(kc):
     cells = [
-        "__config__\nmemory:\n  items:\n    nums:\n      type: word\n"
-        "      content: [1, 2]\n      access: rw",
+        (
+            "__config__\nmemory:\n  items:\n    nums:\n      type: word\n"
+            "      content: [1, 2]\n      access: rw"
+        ),
         "ldr r0, =nums\nldr r1, [r0]\n>>> show memw[nums]",
         "mov r0, #1\n>>> show stack",
     ]
     # stdout reaches the frontend on a timer, so it can land after the reply
     outputs = [m for code in cells for m in run(kc, code)[1]]
-    outputs += [m for m in run(kc, "")[1]]
+    outputs += list(run(kc, "")[1])
     assert {m["msg_type"] for m in outputs} == {"display_data"}, outputs
 
 

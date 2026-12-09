@@ -35,7 +35,7 @@ class Register:
         return self.mu.reg_read(self.const)
 
     @val.setter
-    def val(self, value: int):
+    def val(self, value: int) -> None:
         self.mu.reg_write(self.const, value)
 
     def flag(self, name: str) -> int:

@@ -1,5 +1,8 @@
+"""Assembles code with keystone and runs it on a unicorn ARM CPU."""
+
+import ctypes
 import threading
-from collections import namedtuple
+from typing import NamedTuple
 
 from capstone import CS_ARCH_ARM, CS_MODE_ARM, Cs
 from keystone import KS_ARCH_ARM, KS_MODE_ARM, Ks
@@ -9,14 +12,19 @@ from unicorn.arm_const import UC_ARM_REG_APSR
 from arm_kernel import registers
 from arm_kernel.memory import ItemType, Memory, MemoryItem, MemoryType
 
-EmulatorState = namedtuple("EmulatorState", ("registers", "memory", "analysis"))
+
+class EmulatorState(NamedTuple):
+    registers: list[registers.Register]
+    memory: Memory
+    analysis: dict
+
 
 ASSEMBLER_TIMEOUT = 5  # seconds; keystone can hang on some bad input
 EMULATOR_TIMEOUT = 5_000_000  # microseconds; stops an endless loop
 
 
 class Emulator:
-    def __init__(self):
+    def __init__(self) -> None:
         self.emu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         self.cs = Cs(CS_ARCH_ARM, CS_MODE_ARM)
         self.mem = Memory(self.emu)
@@ -40,10 +48,10 @@ class Emulator:
         assembler.sym_resolver = self._resolve_symbol
         result = []
 
-        def run():
+        def run() -> None:
             try:
                 result.append(assembler.asm(code, address, as_bytes=True))
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - re-raised in the caller's thread
                 result.append(err)
 
         thread = threading.Thread(target=run, daemon=True)
@@ -55,8 +63,8 @@ class Emulator:
             raise result[0]
         return result[0]
 
-    def _resolve_symbol(self, symbol: bytes, value) -> bool:
-        """keystone's callback: a label is the address of a memory item."""
+    def _resolve_symbol(self, symbol: bytes, value: ctypes._Pointer) -> bool:
+        """Keystone's callback: a label is the address of a memory item."""
         item = self.mem.find_item(symbol.decode())
         if item is None:
             return False
@@ -83,10 +91,10 @@ class Emulator:
 
         return EmulatorState(self.registers, self.mem, {"disassembly": disassembly})
 
-    def add_memory_item(self, item: MemoryItem):
+    def add_memory_item(self, item: MemoryItem) -> None:
         self.mem.add_item(item)
 
-    def add_subroutine(self, label: str, subroutine: str):
+    def add_subroutine(self, label: str, subroutine: str) -> None:
         """Assemble a subroutine into the subroutine memory region."""
         # Assembled where it goes, so its calls to other labels land
         encoded, _ = self.assemble(subroutine, self.mem.subroutine_region.start)
