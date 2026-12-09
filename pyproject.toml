@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "arm-jupyter-kernel"
-version = "2.0.0"
+version = "2.1.0"
 description = "Jupyter kernel for ARM assembly: assembles and emulates each cell."
 readme = "README.md"
 requires-python = ">=3.11"

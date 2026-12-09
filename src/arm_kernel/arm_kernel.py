@@ -1,9 +1,10 @@
+from collections.abc import Callable
 from html import escape
 from importlib.metadata import version
 
 from ipykernel.kernelbase import Kernel
 
-from arm_kernel.emulator import Emulator
+from arm_kernel.emulator import AssemblyError, Emulator
 from arm_kernel.preprocessor import BlockType, Preprocessor
 from arm_kernel.view import View
 
@@ -36,20 +37,16 @@ class ArmKernel(Kernel):
         cell_meta: dict | None = None,  # noqa: ARG002
         cell_id: str | None = None,  # noqa: ARG002
     ) -> dict:
+        def display(html: str) -> None:
+            if not silent:
+                self.send_response(
+                    self.iopub_socket, "display_data", {"metadata": {}, "data": {"text/html": html}}
+                )
+
         try:
-            for html in self._run(code):
-                if not silent:
-                    self.send_response(
-                        self.iopub_socket,
-                        "display_data",
-                        {"metadata": {}, "data": {"text/html": html}},
-                    )
+            self._run(code, display, silent=silent)
         except Exception as err:  # noqa: BLE001 - any error fails the cell
-            error = {
-                "ename": type(err).__name__,
-                "evalue": str(err),
-                "traceback": [f"{type(err).__name__}: {err}"],
-            }
+            error = error_content(err, code)
             if not silent:
                 self.send_response(self.iopub_socket, "error", error)
             return {"status": "error", "execution_count": self.execution_count, **error}
@@ -61,18 +58,39 @@ class ArmKernel(Kernel):
             "user_expressions": {},
         }
 
-    def _run(self, code: str) -> list[str]:
-        """Run a cell; return the HTML to display."""
+    def _run(self, code: str, display: Callable[[str], None], *, silent: bool) -> None:
+        """Run a cell, displaying what it shows."""
         block_type, content = Preprocessor.parse(code)
         match block_type:
             case BlockType.CONFIG:
                 for item in content.get("memory", {}).get("items", []):
                     self.emulator.add_memory_item(item)
-                return ["<p>-- kernel configured successfully --</p>"]
+                display("<p>-- kernel configured successfully --</p>")
             case BlockType.SUBROUTINE:
                 label = content["label"]
-                self.emulator.add_subroutine(label, content["code"])
-                return [f"<p>-- subroutine {escape(label)} registered successfully --</p>"]
+                self.emulator.add_subroutine(label, content["code"], content["first_line"])
+                display(f"<p>-- subroutine {escape(label)} registered successfully --</p>")
             case BlockType.TEXT:
-                state = self.emulator.execute_code(content["code"])
-                return [self.view.get_view(view, state) for view in content["views"]]
+                trace = any(view["view"] == "trace" for view in content["views"])
+                try:
+                    state = self.emulator.execute_code(content["code"], trace=trace)
+                finally:
+                    # What the program wrote, even if it then failed
+                    if self.emulator.output and not silent:
+                        self.send_response(
+                            self.iopub_socket,
+                            "stream",
+                            {"name": "stdout", "text": "".join(self.emulator.output)},
+                        )
+                for view in content["views"]:
+                    display(self.view.get_view(view, state))
+
+
+def error_content(err: Exception, code: str) -> dict:
+    """Build an error message's content: an assembly error quotes its line."""
+    name = type(err).__name__
+    traceback = [f"{name}: {err}"]
+    if isinstance(err, AssemblyError) and err.line:
+        source = code.split("\n")[err.line - 1].strip()
+        traceback.append(f"    {err.line} | {source}")
+    return {"ename": name, "evalue": str(err), "traceback": traceback}

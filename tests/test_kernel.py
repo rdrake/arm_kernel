@@ -1,29 +1,8 @@
 """The kernel as Jupyter runs it: through its installed kernelspec."""
 
 import pytest
-from jupyter_client.manager import start_new_kernel
 
-
-@pytest.fixture
-def kc():
-    km, kc = start_new_kernel(kernel_name="arm")
-    yield kc
-    kc.stop_channels()
-    km.shutdown_kernel(now=True)
-
-
-def run(kc, code, **kwargs):
-    """Execute code; return the reply's content and the cell's outputs."""
-    outputs = []
-    reply = kc.execute_interactive(code, timeout=30, output_hook=outputs.append, **kwargs)
-    outputs = [m for m in outputs if m["msg_type"] not in ("status", "execute_input")]
-    return reply["content"], outputs
-
-
-def html(outputs):
-    return "".join(
-        m["content"]["data"]["text/html"] for m in outputs if m["msg_type"] == "display_data"
-    )
+from tests.kernel_client import html, run
 
 
 def test_kernel_info(kc):
