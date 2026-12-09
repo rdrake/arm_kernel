@@ -7,9 +7,10 @@ DETAILED_REGISTERS_TEMPLATE = """
     }
 </style>
 <h4>Registers:</h4>
+{% if any_changed %}<p><small>Highlighted: changed by this cell.</small></p>{% endif %}
 <table style='font-family:"Courier New", Courier, monospace;'>
     {% for reg in registers %}
-    <tr>
+    <tr{% if reg[2] %} class="changed" style="background: rgba(255, 200, 0, 0.35);"{% endif %}>
         <td class="t-cell"><strong>{{reg[0]}}:</strong></td>
         <td class="reg-val">{{reg[1]}}</td>
     </tr>

@@ -47,9 +47,11 @@ add r1, r0, #5
 | `stack` | the stack, from its bottom to `sp` |
 | `mem[label]`, `memw`, `memh`, `memb` | a memory item, in words, half-words or bytes |
 | `disassembly` or `disasm` | the cell's machine code, disassembled |
+| `trace` | each instruction the cell ran (the first 500), with the registers it changed |
 
 Add `as hex`, `as bin` or `as char` to format the values, as in
 `>>> show registers[0-2] as hex`.
+The registers view highlights the registers the cell changed.
 
 A cell that starts with `__config__` declares memory items in YAML. Their labels
 can then be loaded with `ldr r0, =label`:
@@ -74,7 +76,21 @@ double:
     bx lr
 ```
 
-An assembler or emulator error fails the cell, as an exception does in Python.
+An error fails the cell, as an exception does in Python. An assembler error
+names the cell's line it is on; an emulator error names the instruction. A
+cell still running after 5 seconds stops with an error: an endless loop?
+
+`svc #0` makes a Linux system call, its number in `r7`. Two are implemented:
+`write` (4: `r0` is 1 for stdout or 2 for stderr, `r1` the address, `r2` the
+length; the text appears under the cell) and `exit` (1: stops the cell's code).
+
+```
+mov r0, #1          @ stdout
+ldr r1, =msg        @ a string item from __config__
+mov r2, #6
+mov r7, #4          @ write
+svc #0
+```
 
 The [examples](examples) are notebooks to start from.
 

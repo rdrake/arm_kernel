@@ -4,13 +4,14 @@ import re
 
 from jinja2 import Environment
 
-from arm_kernel.emulator import EmulatorState
+from arm_kernel.emulator import TRACE_LIMIT, EmulatorState
 from arm_kernel.memory import WORD
-from arm_kernel.registers import select_registers
+from arm_kernel.registers import FLAGS, select_registers
 from arm_kernel.templates.disassembly import SIMPLE_DISASSEMBLY_VIEW
 from arm_kernel.templates.memory import MEMORY_WORD_VIEW
 from arm_kernel.templates.register import DETAILED_REGISTERS_TEMPLATE, NZCV_FLAGS_VIEW
 from arm_kernel.templates.stack import STACK_VIEW
+from arm_kernel.templates.trace import TRACE_VIEW
 
 LABEL_RE = re.compile(r"\w+")
 BYTE_MAX = 0xFF
@@ -27,6 +28,7 @@ class View:
             "stack": env.from_string(STACK_VIEW),
             "memory": env.from_string(MEMORY_WORD_VIEW),
             "disassembly": env.from_string(SIMPLE_DISASSEMBLY_VIEW),
+            "trace": env.from_string(TRACE_VIEW),
         }
 
     def get_view(self, view_config: dict, state: EmulatorState) -> str:
@@ -43,15 +45,21 @@ class View:
                 return self.memory_view(state, view_config.get("context"), mode, fmt)
             case "disassembly" | "disasm":
                 return self.disassembly_view(state)
+            case "trace":
+                return self.trace_view(state, fmt)
             case view:
                 raise ValueError(f"Unknown view {view!r}.")
 
     def registers_view(self, state: EmulatorState, context: str | None, fmt: str | None) -> str:
         patterns = context.split(",") if context else ["0-12"]
+        changed = state.analysis.get("changed", set())
         registers = [
-            (r.name, format_value(r.val, fmt)) for r in select_registers(state.registers, patterns)
+            (r.name, format_value(r.val, fmt), r.name in changed)
+            for r in select_registers(state.registers, patterns)
         ]
-        return self.templates["registers"].render(registers=registers)
+        return self.templates["registers"].render(
+            registers=registers, any_changed=any(r[2] for r in registers)
+        )
 
     def flags_view(self, state: EmulatorState) -> str:
         cpsr = select_registers(state.registers, ["cpsr"])[0]
@@ -110,6 +118,22 @@ class View:
         ]
         return self.templates["disassembly"].render(disassembly=rows)
 
+    def trace_view(self, state: EmulatorState, fmt: str | None) -> str:
+        """Show each instruction the cell ran, with the registers it changed."""
+        steps = state.analysis.get("trace", [])
+        rows = [
+            (
+                number,
+                format_value(step.address, "hex"),
+                step.instruction,
+                ", ".join(format_change(name, old, new, fmt) for name, old, new in step.changes),
+            )
+            for number, step in enumerate(steps, start=1)
+        ]
+        return self.templates["trace"].render(
+            steps=rows, truncated=len(steps) >= TRACE_LIMIT, limit=TRACE_LIMIT
+        )
+
 
 def format_value(value: int, fmt: str | None, digits: int = 8) -> str:
     """Write a value as hex (zero-padded), bin, char or (by default) decimal."""
@@ -125,3 +149,14 @@ def format_value(value: int, fmt: str | None, digits: int = 8) -> str:
             return char if char.isprintable() else f"\\x{value:02x}"
         case _:
             return str(value)
+
+
+def format_change(name: str, old: int, new: int, fmt: str | None) -> str:
+    """Write a register's change; cpsr's as its NZCV flags."""
+    if name == "cpsr":
+        return f"NZCV: {flag_bits(old)} \u2192 {flag_bits(new)}"
+    return f"{name}: {format_value(old, fmt)} \u2192 {format_value(new, fmt)}"
+
+
+def flag_bits(cpsr: int) -> str:
+    return "".join(str((cpsr >> FLAGS[flag]) & 1) for flag in "NZCV")

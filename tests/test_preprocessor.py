@@ -37,7 +37,7 @@ def test_process_subroutine():
 
 def test_show_lines_are_views_not_code():
     _, content = Preprocessor.parse("mov r0, #1\n>>> show registers[0-2] as hex\n>>> show flags")
-    assert content["code"] == "mov r0, #1"
+    assert content["code"] == "mov r0, #1\n\n"  # a line per cell line
     assert [v["view"] for v in content["views"]] == ["registers", "flags"]
     assert content["views"][0]["context"] == "0-2"
     assert content["views"][0]["format"] == "hex"

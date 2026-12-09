@@ -35,19 +35,26 @@ class Preprocessor:
 
     @staticmethod
     def parse(text: str) -> tuple[BlockType, dict]:
-        text = text.lstrip()
-        first_line, _, rest = text.partition("\n")
-        block_type = Preprocessor.parse_type(first_line)
+        """Split a cell into its type and content.
+
+        Code keeps one line per cell line (">>> show" lines become blank), and
+        first_line is the cell line its first line is on, so errors can name
+        the cell's line.
+        """
+        lines = text.split("\n")
+        heading = next((i for i, line in enumerate(lines) if line.strip()), 0)
+        block_type = Preprocessor.parse_type(lines[heading])
+        body = "\n".join(lines[heading + 1 :])
 
         match block_type:
             case BlockType.CONFIG:
-                return block_type, Preprocessor.parse_config(rest)
+                return block_type, Preprocessor.parse_config(body)
             case BlockType.SUBROUTINE:
-                label, code = Preprocessor.process_subroutine(text)
-                return block_type, {"label": label, "code": code}
+                label, code = Preprocessor.process_subroutine("\n".join(lines[heading:]))
+                return block_type, {"label": label, "code": code, "first_line": heading + 2}
             case _:
                 views, code = Preprocessor.process_code(text)
-                return block_type, {"code": code, "views": views}
+                return block_type, {"code": code, "views": views, "first_line": 1}
 
     @staticmethod
     def parse_type(line: str) -> BlockType:
@@ -117,6 +124,7 @@ class Preprocessor:
             match = show_re.search(line)
             if match is not None:
                 views.append(match.groupdict())
+                cleaned_code.append("")
             else:
                 cleaned_code.append(Preprocessor.hexify_immediate_values(line))
         return views, "\n".join(cleaned_code)

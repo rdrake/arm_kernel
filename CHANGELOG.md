@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.0 (2026-12-09)
+
+Added:
+- An assembler error names the cell's line it is on, and quotes it.
+- A cell still running after 5 seconds fails ("an endless loop?"); it used to
+  stop silently where it was. Emulator errors name the faulting instruction.
+- `>>> show trace`: each instruction the cell ran, with the registers it changed.
+- `svc #0` system calls: `write` (4) to stdout or stderr, and `exit` (1).
+- The registers view highlights the registers the cell changed.
+
 ## 2.0.0 (2026-12-09)
 
 First release of this fork, modified from
